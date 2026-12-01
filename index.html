@@ -375,13 +375,23 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
     var inp=document.getElementById('tk');
     var btn=document.getElementById('tkSave');
     var saved=syncToken();
-    if(saved){ inp.value=saved; setSyncStatus('已连接云端'); cloudPull(); }
+    if(saved){
+      inp.value=saved; inp.style.display='none'; btn.textContent='更换 Token';
+      setSyncStatus('已连接云端 · 自动同步中'); cloudPull();
+    }
     btn.onclick=function(){
+      if(inp.style.display==='none'){
+        inp.style.display='block'; btn.textContent='保存并同步';
+        try{ inp.focus() }catch(e){}
+        return;
+      }
       var v=inp.value.trim();
       if(!v){ setSyncStatus('请先粘贴 Token'); return; }
       try{ localStorage.setItem(TOKEN_KEY,v) }catch(e){}
       setSyncStatus('正在连接…');
-      cloudPull(function(ok){ if(ok) cloudPush(); });
+      cloudPull(function(ok){
+        if(ok){ cloudPush(); inp.style.display='none'; btn.textContent='更换 Token'; }
+      });
     };
   })();
 
