@@ -86,13 +86,14 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
     var pwd=document.getElementById('pwd');
     var btn=document.getElementById('pwdBtn');
     var err=document.getElementById('pwdErr');
+    // 不持久化解锁状态：每次打开/刷新都要重新输入密码
     function unlock(){ lock.classList.add('hide') }
-    if(localStorage.getItem(LOCK_KEY)==='1'){ unlock(); return }
+    try{localStorage.removeItem(LOCK_KEY)}catch(e){}
     function tryUnlock(){
       var v=pwd.value.trim();
       if(!v){ err.textContent='请输入密码'; return }
       sha256(v).then(function(h){
-        if(h===PWD_HASH){ try{localStorage.setItem(LOCK_KEY,'1')}catch(e){}; unlock(); }
+        if(h===PWD_HASH){ unlock(); }
         else { err.textContent='密码不正确'; pwd.value=''; }
       }).catch(function(){ err.textContent='当前环境不支持验证，请用 https 访问' });
     }
