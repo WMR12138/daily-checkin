@@ -93,7 +93,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   <div class="stat"><div class="n" id="s3">0%</div><div class="l">本月完成</div></div>
 </div>
 
-<a class="entry" href="./stats.html"><span>查看月度完成率</span><span class="arrow">›</span></a>
+<a class="entry" href="./stats.html" data-nav><span>查看月度完成率</span><span class="arrow">›</span></a>
 
 <div class="card">
   <h2><span>历史记录</span><select id="yearSel"></select></h2>
@@ -128,9 +128,15 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
     var pwd=document.getElementById('pwd');
     var btn=document.getElementById('pwdBtn');
     var err=document.getElementById('pwdErr');
-    // 不持久化解锁状态：每次打开/刷新都要重新输入密码
+    // 刷新必须重新验证；主页⇄子页面跳转免密
     function unlock(){ lock.classList.add('hide') }
     try{localStorage.removeItem(LOCK_KEY)}catch(e){}
+    try{
+      if(sessionStorage.getItem('nav_pass')==='1'){
+        sessionStorage.removeItem('nav_pass');
+        unlock(); return;
+      }
+    }catch(e){}
     function tryUnlock(){
       var v=pwd.value.trim();
       if(!v){ err.textContent='请输入密码'; return }
@@ -149,6 +155,14 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
       location.reload();
     }
   };
+
+  // 站内跳转免密（刷新仍锁）
+  var navLinks=document.querySelectorAll('a[data-nav]');
+  for(var ni=0;ni<navLinks.length;ni++){
+    navLinks[ni].addEventListener('click',function(){
+      try{sessionStorage.setItem('nav_pass','1')}catch(e){}
+    });
+  }
 
   var KEY='daily_checkin_v1';
   var START_YEAR=2026, YEARS=10;
