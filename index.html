@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>每日打卡</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f4ef;color:#232323;padding:14px;max-width:520px;margin:0 auto;padding-bottom:40px}
+.card{background:#fff;border-radius:18px;padding:16px;box-shadow:0 2px 12px rgba(0,0,0,.05);margin-bottom:14px}
+.today{background:linear-gradient(135deg,#2f7d5d,#1f5c43);color:#fff;text-align:center;padding:26px 16px}
+.today .d{font-size:13px;opacity:.85;letter-spacing:.5px}
+.today .big{font-size:22px;font-weight:600;margin:8px 0 20px}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:600;font-family:inherit;cursor:pointer;transition:.18s}
+.btn.on{background:#fff;color:#1f5c43}
+.btn.on:active{transform:scale(.97)}
+.btn.done{background:rgba(255,255,255,.18);color:#fff;cursor:default}
+.today .sub{font-size:11px;opacity:.75;margin-top:12px;line-height:1.6}
+.stats{display:flex;gap:10px;margin-bottom:14px}
+.stat{flex:1;background:#fff;border-radius:16px;padding:14px 10px;text-align:center;box-shadow:0 2px 12px rgba(0,0,0,.05)}
+.stat .n{font-size:24px;font-weight:700;color:#1f5c43;line-height:1.2}
+.stat .l{font-size:11px;color:#999;margin-top:4px}
+h2{font-size:13px;color:#666;font-weight:600;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between}
+select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13px;font-family:inherit;background:#fafafa;color:#333}
+.months{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.month .mh{font-size:11px;color:#888;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.grid .w{font-size:8px;color:#bbb;text-align:center}
+.cell{aspect-ratio:1;border-radius:4px;background:#f0efe9;display:flex;align-items:center;justify-content:center;font-size:8px;color:#b5b5b5;cursor:pointer}
+.cell.ok{background:#2f7d5d;color:#fff;font-weight:600}
+.cell.today{outline:2px solid #e0a800;outline-offset:-2px}
+.cell.future{background:transparent;color:#e3e3e3;cursor:default}
+.cell.empty{background:transparent;cursor:default}
+.cell:active:not(.future):not(.empty){transform:scale(.9)}
+.tools{display:flex;gap:10px}
+.tools button{flex:1;border:1px solid #e2e2e2;background:#fff;border-radius:12px;padding:12px;font-size:13px;font-family:inherit;color:#555;cursor:pointer}
+.tools button:active{background:#f7f7f7}
+.hint{font-size:10px;color:#aaa;text-align:center;line-height:1.8;margin-top:6px}
+.foot{text-align:center;font-size:10px;color:#c0c0c0;margin-top:18px}
+</style>
+</head>
+<body>
+
+<div class="card today" id="todayCard">
+  <div class="d" id="todayDate"></div>
+  <div class="big" id="todayText">今天吃药了吗？</div>
+  <button class="btn on" id="btn">点击打卡</button>
+  <div class="sub" id="todaySub">一天一次 · 打卡后当天不可重复</div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="n" id="s1">0</div><div class="l">连续天数</div></div>
+  <div class="stat"><div class="n" id="s2">0</div><div class="l">累计天数</div></div>
+  <div class="stat"><div class="n" id="s3">0%</div><div class="l">本月完成</div></div>
+</div>
+
+<div class="card">
+  <h2><span>历史记录</span><select id="yearSel"></select></h2>
+  <div class="months" id="months"></div>
+</div>
+
+<div class="card">
+  <h2>数据备份</h2>
+  <div class="tools">
+    <button id="exp">导出备份</button>
+    <button id="imp">导入备份</button>
+  </div>
+  <input type="file" id="file" accept="application/json" style="display:none">
+  <div class="hint">记录保存在本机浏览器，清理缓存会丢失<br>建议定期导出备份文件保存</div>
+</div>
+
+<div class="foot">每日打卡 · 仅供个人记录</div>
+
+<script>
+(function(){
+  var KEY='daily_checkin_v1';
+  var START_YEAR=2026, YEARS=10;
+  var WEEK=['日','一','二','三','四','五','六'];
+
+  function pad(n){return n<10?'0'+n:''+n}
+  function key(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+  function todayKey(){return key(new Date())}
+
+  var data={};
+  try{ data=JSON.parse(localStorage.getItem(KEY)||'{}')||{} }catch(e){ data={} }
+  function save(){ try{ localStorage.setItem(KEY,JSON.stringify(data)) }catch(e){ alert('保存失败，可能是存储空间不足') } }
+
+  var btn=document.getElementById('btn');
+  var todayText=document.getElementById('todayText');
+  var todaySub=document.getElementById('todaySub');
+
+  function renderToday(){
+    var t=todayKey();
+    var d=new Date();
+    document.getElementById('todayDate').textContent=
+      d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 星期'+WEEK[d.getDay()];
+    if(data[t]){
+      todayText.textContent='今天已完成';
+      btn.textContent='已打卡 ✓';
+      btn.className='btn done';
+      todaySub.innerHTML='今日记录已保存 · <span id="undo" style="text-decoration:underline;cursor:pointer">撤销</span>';
+      var u=document.getElementById('undo');
+      if(u)u.onclick=function(){
+        if(confirm('确定撤销今天的打卡？')){ delete data[t]; save(); renderAll(); }
+      };
+    }else{
+      todayText.textContent='今天吃药了吗？';
+      btn.textContent='点击打卡';
+      btn.className='btn on';
+      todaySub.textContent='一天一次 · 打卡后当天不可重复';
+    }
+  }
+
+  btn.onclick=function(){
+    var t=todayKey();
+    if(data[t])return;
+    data[t]=1; save(); renderAll();
+    if(navigator.vibrate)navigator.vibrate(30);
+  };
+
+  function daysBetween(a,b){ return Math.round((b-a)/86400000) }
+
+  function calcStats(){
+    var total=Object.keys(data).length;
+    var t=new Date(); t.setHours(0,0,0,0);
+    var streak=0, cur=new Date(t);
+    // 若今天未打卡，从昨天开始算连续
+    if(!data[key(cur)]) cur.setDate(cur.getDate()-1);
+    while(data[key(cur)]){ streak++; cur.setDate(cur.getDate()-1) }
+
+    var y=t.getFullYear(), m=t.getMonth();
+    var done=0, days=t.getDate();
+    for(var i=1;i<=days;i++){
+      if(data[y+'-'+pad(m+1)+'-'+pad(i)]) done++;
+    }
+    var rate=days?Math.round(done/days*100):0;
+    document.getElementById('s1').textContent=streak;
+    document.getElementById('s2').textContent=total;
+    document.getElementById('s3').textContent=rate+'%';
+  }
+
+  function renderMonths(year){
+    var wrap=document.getElementById('months');
+    wrap.innerHTML='';
+    var t=new Date(); t.setHours(0,0,0,0);
+    var tk=todayKey();
+    for(var m=0;m<12;m++){
+      var box=document.createElement('div'); box.className='month';
+      var h=document.createElement('div'); h.className='mh'; h.textContent=(m+1)+'月';
+      box.appendChild(h);
+      var g=document.createElement('div'); g.className='grid';
+      WEEK.forEach(function(w){
+        var s=document.createElement('div'); s.className='w'; s.textContent=w; g.appendChild(s);
+      });
+      var first=new Date(year,m,1);
+      var startDow=first.getDay();
+      for(var i=0;i<startDow;i++){
+        var e=document.createElement('div'); e.className='cell empty'; g.appendChild(e);
+      }
+      var dim=new Date(year,m+1,0).getDate();
+      for(var d=1;d<=dim;d++){
+        var dt=new Date(year,m,d);
+        var k=key(dt);
+        var c=document.createElement('div'); c.className='cell'; c.textContent=d;
+        if(dt>t){ c.className='cell future'; }
+        else if(data[k]){ c.className='cell ok'; }
+        if(k===tk) c.classList.add('today');
+        (function(kk,el){
+          if(el.classList.contains('future')||el.classList.contains('empty'))return;
+          el.onclick=function(){
+            if(kk===todayKey())return; // 今天用主按钮
+            if(data[kk]){
+              if(confirm('取消 '+kk+' 的打卡记录？')){ delete data[kk]; save(); renderAll(); }
+            }else{
+              if(confirm('补记 '+kk+' 已打卡？')){ data[kk]=1; save(); renderAll(); }
+            }
+          };
+        })(k,c);
+        g.appendChild(c);
+      }
+      box.appendChild(g);
+      wrap.appendChild(box);
+    }
+  }
+
+  var sel=document.getElementById('yearSel');
+  for(var y=START_YEAR;y<START_YEAR+YEARS;y++){
+    var o=document.createElement('option'); o.value=y; o.textContent=y+'年'; sel.appendChild(o);
+  }
+  var thisYear=new Date().getFullYear();
+  sel.value=(thisYear>=START_YEAR&&thisYear<START_YEAR+YEARS)?thisYear:START_YEAR;
+  sel.onchange=function(){ renderMonths(+sel.value) };
+
+  function renderAll(){ renderToday(); calcStats(); renderMonths(+sel.value||thisYear) }
+
+  document.getElementById('exp').onclick=function(){
+    var blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='checkin-backup-'+todayKey()+'.json';
+    a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  };
+  var file=document.getElementById('file');
+  document.getElementById('imp').onclick=function(){ file.click() };
+  file.onchange=function(){
+    var f=file.files[0]; if(!f)return;
+    var r=new FileReader();
+    r.onload=function(){
+      try{
+        var obj=JSON.parse(r.result);
+        if(typeof obj!=='object'||obj===null)throw 0;
+        var n=0;
+        for(var k in obj){ if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&obj[k]){ data[k]=1; n++ } }
+        save(); renderAll();
+        alert('已导入 '+n+' 条记录');
+      }catch(e){ alert('文件格式不正确') }
+      file.value='';
+    };
+    r.readAsText(f);
+  };
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
