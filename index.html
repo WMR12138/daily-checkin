@@ -52,6 +52,11 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 .syncin{width:100%;border:1px solid #e2e2e2;border-radius:12px;padding:12px;font-size:13px;font-family:inherit;background:#fafafa;outline:none;-webkit-appearance:none;appearance:none}
 .syncbtn{width:100%;margin-top:10px;border:0;border-radius:12px;padding:12px;font-size:14px;font-weight:600;font-family:inherit;background:#2f7d5d;color:#fff;cursor:pointer}
 .syncbtn:active{opacity:.85}
+.pbar{height:4px;background:#ececec;border-radius:2px;margin-top:10px;overflow:hidden;display:none}
+.pbar.on{display:block}
+.pbar i{display:block;height:100%;width:35%;background:#2f7d5d;border-radius:2px;animation:pbslide 1.1s infinite ease-in-out}
+.pbar.done i{width:100%;animation:none;transition:width .3s}
+@keyframes pbslide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
 .lock{position:fixed;top:0;left:0;right:0;bottom:0;background:#f5f4ef;z-index:99;padding:calc(56px + env(safe-area-inset-top)) 24px 24px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .lock.hide{display:none}
 .lock .box{width:100%;max-width:320px;margin:0 auto;text-align:center}
@@ -118,6 +123,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   <h2>云同步（两台手机共用）</h2>
   <input class="syncin" type="password" id="tk" placeholder="粘贴 GitHub Token" autocomplete="off">
   <button class="syncbtn" id="tkSave">保存并同步</button>
+  <div class="pbar" id="pbar"><i></i></div>
   <div class="hint" id="syncStatus">未开启 · 数据仅保存在本机</div>
 </div>
 
@@ -324,30 +330,39 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   function b64enc(s){ return btoa(unescape(encodeURIComponent(s))) }
   function b64dec(s){ return decodeURIComponent(escape(atob(s))) }
   function setSyncStatus(t){ var el=document.getElementById('syncStatus'); if(el) el.textContent=t }
+  function syncBar(state){
+    var b=document.getElementById('pbar'); if(!b) return;
+    if(state==='loading'){ b.className='pbar on'; }
+    else if(state==='done'){ b.className='pbar on done'; setTimeout(function(){ b.className='pbar'; },1600); }
+    else { b.className='pbar'; }
+  }
+  function nowHM(){ var d=new Date(); return (d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes(); }
   function apiUrl(){ return 'https://api.github.com/repos/'+SYNC_REPO+'/contents/'+SYNC_PATH }
 
   function cloudPull(cb){
     var tk=syncToken();
     if(!tk){ if(cb)cb(false); return; }
+    syncBar('loading'); setSyncStatus('正在拉取云端数据…');
     fetch(apiUrl(),{headers:{Authorization:'token '+tk,'Accept':'application/vnd.github+json'}})
       .then(function(r){ return r.ok?r.json():null })
       .then(function(d){
-        if(!d||!d.content){ setSyncStatus('云端暂无数据'); if(cb)cb(false); return; }
+        if(!d||!d.content){ syncBar('done'); setSyncStatus('云端暂无数据'); if(cb)cb(false); return; }
         var obj={};
         try{ obj=JSON.parse(b64dec(d.content.replace(/\n/g,''))) }catch(e){}
         var added=0;
         for(var k in obj){ if(Math.abs(obj[k]||0)>Math.abs(data[k]||0)){ data[k]=obj[k]; added++ } }
         if(added){ save(true); renderAll(); }
-        setSyncStatus('已连接云端 · 共同步 '+countDays()+' 天');
+        syncBar('done'); setSyncStatus('已同步 · '+countDays()+' 天 · '+nowHM());
         if(cb)cb(true);
       })
-      .catch(function(){ setSyncStatus('云端读取失败，请检查 Token'); if(cb)cb(false); });
+      .catch(function(){ syncBar('error'); setSyncStatus('云端读取失败，请检查 Token'); if(cb)cb(false); });
   }
 
   function cloudPush(){
     var tk=syncToken();
     if(!tk) return;
     var hdr={Authorization:'token '+tk,'Accept':'application/vnd.github+json'};
+    syncBar('loading'); setSyncStatus('正在上传…');
     fetch(apiUrl(),{headers:hdr})
       .then(function(r){ return r.ok?r.json():null })
       .then(function(d){
@@ -365,10 +380,10 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
         return fetch(apiUrl(),{method:'PUT',headers:hdr,body:JSON.stringify(body)});
       })
       .then(function(r){
-        if(r&&r.ok){ setSyncStatus('已同步 · 共 '+countDays()+' 天'); }
-        else { setSyncStatus('同步失败（可能多人同时操作，稍后重试）'); }
+        if(r&&r.ok){ syncBar('done'); setSyncStatus('已同步 · '+countDays()+' 天 · '+nowHM()); }
+        else { syncBar('error'); setSyncStatus('同步失败（可能多人同时操作，稍后重试）'); }
       })
-      .catch(function(){ setSyncStatus('同步失败，请检查网络'); });
+      .catch(function(){ syncBar('error'); setSyncStatus('同步失败，请检查网络'); });
   }
 
   (function initSync(){
