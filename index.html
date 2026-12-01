@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>每日打卡</title>
+<title>吃药每日打卡</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f4ef;color:#232323;padding:14px;max-width:520px;margin:0 auto;padding-bottom:40px}
@@ -37,9 +37,36 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 .tools button:active{background:#f7f7f7}
 .hint{font-size:10px;color:#aaa;text-align:center;line-height:1.8;margin-top:6px}
 .foot{text-align:center;font-size:10px;color:#c0c0c0;margin-top:18px}
+.lock{position:fixed;inset:0;background:#f5f4ef;z-index:99;display:flex;align-items:center;justify-content:center;padding:24px}
+.lock.hide{display:none}
+.lock .box{width:100%;max-width:320px;text-align:center}
+.lock .icon{font-size:34px;margin-bottom:14px}
+.lock h3{font-size:17px;font-weight:600;color:#232323;margin-bottom:6px}
+.lock p{font-size:11px;color:#999;margin-bottom:20px}
+.lock input{width:100%;border:1px solid #e2e2e2;border-radius:14px;padding:15px;font-size:18px;text-align:center;letter-spacing:6px;font-family:inherit;background:#fff;outline:none}
+.lock input:focus{border-color:#2f7d5d}
+.lock button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:15px;font-size:16px;font-weight:600;font-family:inherit;background:#2f7d5d;color:#fff;cursor:pointer}
+.lock button:active{opacity:.85}
+.lock .err{font-size:11px;color:#d9534f;height:16px;margin-top:10px}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding:0 4px}
+.topbar .t{font-size:15px;font-weight:600;color:#1f5c43}
+.topbar .lk{font-size:11px;color:#aaa;cursor:pointer}
 </style>
 </head>
 <body>
+
+<div class="lock" id="lock">
+  <div class="box">
+    <div class="icon">🔒</div>
+    <h3>吃药每日打卡</h3>
+    <p>请输入密码后进入</p>
+    <input type="password" id="pwd" inputmode="numeric" autocomplete="off" placeholder="••••">
+    <button id="pwdBtn">进入</button>
+    <div class="err" id="pwdErr"></div>
+  </div>
+</div>
+
+<div class="topbar"><span class="t">吃药每日打卡</span><span class="lk" id="lockBtn">锁定</span></div>
 
 <div class="card today" id="todayCard">
   <div class="d" id="todayDate"></div>
@@ -69,10 +96,44 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   <div class="hint">记录保存在本机浏览器，清理缓存会丢失<br>建议定期导出备份文件保存</div>
 </div>
 
-<div class="foot">每日打卡 · 仅供个人记录</div>
+<div class="foot">吃药每日打卡 · 仅供个人记录</div>
 
 <script>
 (function(){
+  // ---------- 密码门禁 ----------
+  var PWD_HASH='bd80973c62b13111e44d12fae1340d6150b2a8066cd3bc6b6c1353f64d354709';
+  var LOCK_KEY='checkin_unlocked_v1';
+  function sha256(s){
+    return crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf),function(b){return ('0'+b.toString(16)).slice(-2)}).join('');
+    });
+  }
+  (function initLock(){
+    var lock=document.getElementById('lock');
+    var pwd=document.getElementById('pwd');
+    var btn=document.getElementById('pwdBtn');
+    var err=document.getElementById('pwdErr');
+    function unlock(){ lock.classList.add('hide') }
+    if(localStorage.getItem(LOCK_KEY)==='1'){ unlock(); return }
+    function tryUnlock(){
+      var v=pwd.value.trim();
+      if(!v){ err.textContent='请输入密码'; return }
+      sha256(v).then(function(h){
+        if(h===PWD_HASH){ try{localStorage.setItem(LOCK_KEY,'1')}catch(e){}; unlock(); }
+        else { err.textContent='密码不正确'; pwd.value=''; }
+      }).catch(function(){ err.textContent='当前环境不支持验证，请用 https 访问' });
+    }
+    btn.onclick=tryUnlock;
+    pwd.onkeydown=function(e){ if(e.key==='Enter') tryUnlock() };
+    setTimeout(function(){ try{pwd.focus()}catch(e){} },300);
+  })();
+  document.getElementById('lockBtn').onclick=function(){
+    if(confirm('锁定后需要重新输入密码')){
+      try{localStorage.removeItem(LOCK_KEY)}catch(e){}
+      location.reload();
+    }
+  };
+
   var KEY='daily_checkin_v1';
   var START_YEAR=2026, YEARS=10;
   var WEEK=['日','一','二','三','四','五','六'];
