@@ -190,6 +190,23 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   }
 
   sel.onchange=function(){ curYear=+sel.value; render(curYear) };
+  // 云端拉取（只读合并）
+  var TOKEN_KEY='gh_sync_token';
+  function syncToken(){ try{ return localStorage.getItem(TOKEN_KEY)||'' }catch(e){ return '' } }
+  (function pull(){
+    var tk=syncToken(); if(!tk) return;
+    fetch('https://api.github.com/repos/WMR12138/checkin-data/contents/checkin.json',{headers:{Authorization:'token '+tk,'Accept':'application/vnd.github+json'}})
+      .then(function(r){ return r.ok?r.json():null })
+      .then(function(d){
+        if(!d||!d.content) return;
+        var obj={};
+        try{ obj=JSON.parse(decodeURIComponent(escape(atob(d.content.replace(/\n/g,''))))) }catch(e){ return; }
+        var added=0;
+        for(var k in obj){ if(obj[k]&&!data[k]){ data[k]=1; added++; } }
+        if(added){ try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}; render(curYear); }
+      }).catch(function(){});
+  })();
+
   render(curYear);
   window.scrollTo(0,0);
   window.addEventListener('load',function(){ window.scrollTo(0,0) });

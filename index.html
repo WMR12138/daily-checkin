@@ -49,6 +49,9 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 .entry .arrow{color:#bbb;font-weight:400;font-size:16px}
 .entry:active{background:#fafafa}
 .foot{text-align:center;font-size:10px;color:#c0c0c0;margin-top:18px}
+.syncin{width:100%;border:1px solid #e2e2e2;border-radius:12px;padding:12px;font-size:13px;font-family:inherit;background:#fafafa;outline:none;-webkit-appearance:none;appearance:none}
+.syncbtn{width:100%;margin-top:10px;border:0;border-radius:12px;padding:12px;font-size:14px;font-weight:600;font-family:inherit;background:#2f7d5d;color:#fff;cursor:pointer}
+.syncbtn:active{opacity:.85}
 .lock{position:fixed;top:0;left:0;right:0;bottom:0;background:#f5f4ef;z-index:99;padding:calc(56px + env(safe-area-inset-top)) 24px 24px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .lock.hide{display:none}
 .lock .box{width:100%;max-width:320px;margin:0 auto;text-align:center}
@@ -109,6 +112,13 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   </div>
   <input type="file" id="file" accept="application/json" style="display:none">
   <div class="hint">记录保存在本机浏览器，清理缓存会丢失<br>建议定期导出备份文件保存</div>
+</div>
+
+<div class="card">
+  <h2>云同步（两台手机共用）</h2>
+  <input class="syncin" type="password" id="tk" placeholder="粘贴 GitHub Token" autocomplete="off">
+  <button class="syncbtn" id="tkSave">保存并同步</button>
+  <div class="hint" id="syncStatus">未开启 · 数据仅保存在本机</div>
 </div>
 
 <div class="foot">吃药每日打卡 · 仅供个人记录</div>
@@ -182,7 +192,10 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 
   var data={};
   try{ data=JSON.parse(localStorage.getItem(KEY)||'{}')||{} }catch(e){ data={} }
-  function save(){ try{ localStorage.setItem(KEY,JSON.stringify(data)) }catch(e){ alert('保存失败，可能是存储空间不足') } }
+  function save(skipPush){
+    try{ localStorage.setItem(KEY,JSON.stringify(data)) }catch(e){ alert('保存失败，可能是存储空间不足') }
+    if(!skipPush) cloudPush();
+  }
 
   var btn=document.getElementById('btn');
   var todayText=document.getElementById('todayText');
@@ -301,6 +314,75 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   sel.onchange=function(){ curYear=+sel.value; renderCal(); };
 
   function renderAll(){ renderToday(); calcStats(); renderCal() }
+
+  // ---------- 云同步（GitHub 私有仓库）----------
+  var SYNC_REPO='WMR12138/checkin-data';
+  var SYNC_PATH='checkin.json';
+  var TOKEN_KEY='gh_sync_token';
+  function syncToken(){ try{ return localStorage.getItem(TOKEN_KEY)||'' }catch(e){ return '' } }
+  function b64enc(s){ return btoa(unescape(encodeURIComponent(s))) }
+  function b64dec(s){ return decodeURIComponent(escape(atob(s))) }
+  function setSyncStatus(t){ var el=document.getElementById('syncStatus'); if(el) el.textContent=t }
+  function apiUrl(){ return 'https://api.github.com/repos/'+SYNC_REPO+'/contents/'+SYNC_PATH }
+
+  function cloudPull(cb){
+    var tk=syncToken();
+    if(!tk){ if(cb)cb(false); return; }
+    fetch(apiUrl(),{headers:{Authorization:'token '+tk,'Accept':'application/vnd.github+json'}})
+      .then(function(r){ return r.ok?r.json():null })
+      .then(function(d){
+        if(!d||!d.content){ setSyncStatus('云端暂无数据'); if(cb)cb(false); return; }
+        var obj={};
+        try{ obj=JSON.parse(b64dec(d.content.replace(/\n/g,''))) }catch(e){}
+        var added=0;
+        for(var k in obj){ if(obj[k]&&!data[k]){ data[k]=1; added++ } }
+        if(added){ save(true); renderAll(); }
+        setSyncStatus('已连接云端 · 共同步 '+Object.keys(data).length+' 天');
+        if(cb)cb(true);
+      })
+      .catch(function(){ setSyncStatus('云端读取失败，请检查 Token'); if(cb)cb(false); });
+  }
+
+  function cloudPush(){
+    var tk=syncToken();
+    if(!tk) return;
+    var hdr={Authorization:'token '+tk,'Accept':'application/vnd.github+json'};
+    fetch(apiUrl(),{headers:hdr})
+      .then(function(r){ return r.ok?r.json():null })
+      .then(function(d){
+        // 先合并云端已有记录，避免覆盖对方刚打的卡
+        if(d&&d.content){
+          try{
+            var remote=JSON.parse(b64dec(d.content.replace(/\n/g,'')));
+            var changed=false;
+            for(var k in remote){ if(remote[k]&&!data[k]){ data[k]=1; changed=true; } }
+            if(changed){ save(true); renderAll(); }
+          }catch(e){}
+        }
+        var body={message:'checkin '+new Date().toISOString(), content:b64enc(JSON.stringify(data))};
+        if(d&&d.sha) body.sha=d.sha;
+        return fetch(apiUrl(),{method:'PUT',headers:hdr,body:JSON.stringify(body)});
+      })
+      .then(function(r){
+        if(r&&r.ok){ setSyncStatus('已同步 · 共 '+Object.keys(data).length+' 天'); }
+        else { setSyncStatus('同步失败（可能多人同时操作，稍后重试）'); }
+      })
+      .catch(function(){ setSyncStatus('同步失败，请检查网络'); });
+  }
+
+  (function initSync(){
+    var inp=document.getElementById('tk');
+    var btn=document.getElementById('tkSave');
+    var saved=syncToken();
+    if(saved){ inp.value=saved; setSyncStatus('已连接云端'); cloudPull(); }
+    btn.onclick=function(){
+      var v=inp.value.trim();
+      if(!v){ setSyncStatus('请先粘贴 Token'); return; }
+      try{ localStorage.setItem(TOKEN_KEY,v) }catch(e){}
+      setSyncStatus('正在连接…');
+      cloudPull(function(ok){ if(ok) cloudPush(); });
+    };
+  })();
 
   document.getElementById('exp').onclick=function(){
     var blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});
