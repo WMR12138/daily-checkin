@@ -49,9 +49,9 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 .entry .arrow{color:#bbb;font-weight:400;font-size:16px}
 .entry:active{background:#fafafa}
 .foot{text-align:center;font-size:10px;color:#c0c0c0;margin-top:18px}
-.lock{position:fixed;inset:0;background:#f5f4ef;z-index:99;display:flex;align-items:flex-start;justify-content:center;padding:calc(56px + env(safe-area-inset-top)) 24px 24px;overflow-y:auto;height:100vh;height:100dvh;-webkit-overflow-scrolling:touch}
+.lock{position:fixed;top:0;left:0;right:0;bottom:0;background:#f5f4ef;z-index:99;padding:calc(56px + env(safe-area-inset-top)) 24px 24px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .lock.hide{display:none}
-.lock .box{width:100%;max-width:320px;text-align:center}
+.lock .box{width:100%;max-width:320px;margin:0 auto;text-align:center}
 .lock .icon{font-size:34px;margin-bottom:14px}
 .lock h3{font-size:17px;font-weight:600;color:#232323;margin-bottom:6px}
 .lock p{font-size:11px;color:#999;margin-bottom:20px}
@@ -115,6 +115,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 
 <script>
 (function(){
+  try{ if('scrollRestoration' in history) history.scrollRestoration='manual' }catch(e){}
   // ---------- 密码门禁 ----------
   var PWD_HASH='bd80973c62b13111e44d12fae1340d6150b2a8066cd3bc6b6c1353f64d354709';
   var LOCK_KEY='checkin_unlocked_v1';
@@ -129,7 +130,13 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
     var btn=document.getElementById('pwdBtn');
     var err=document.getElementById('pwdErr');
     // 刷新必须重新验证；主页⇄子页面跳转免密
-    function unlock(){ lock.classList.add('hide') }
+    function unlock(){
+      lock.classList.add('hide');
+      try{ if(document.activeElement&&document.activeElement.blur) document.activeElement.blur() }catch(e){}
+      window.scrollTo(0,0);
+      setTimeout(function(){ window.scrollTo(0,0) },120);
+      setTimeout(function(){ window.scrollTo(0,0) },350);
+    }
     try{localStorage.removeItem(LOCK_KEY)}catch(e){}
     try{
       if(sessionStorage.getItem('nav_pass')==='1'){
