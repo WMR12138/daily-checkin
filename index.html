@@ -22,17 +22,17 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 .stat .l{font-size:11px;color:#999;margin-top:4px}
 h2{font-size:13px;color:#666;font-weight:600;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between}
 select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13px;font-family:inherit;background:#fafafa;color:#333}
-.months{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px}
-.month{min-width:0}
-.month .mh{font-size:11px;color:#888;margin-bottom:6px}
-.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
-.grid .w{font-size:8px;color:#bbb;text-align:center;overflow:hidden}
-.cell{aspect-ratio:1;min-width:0;border-radius:4px;background:#f0efe9;display:flex;align-items:center;justify-content:center;font-size:9px;color:#b5b5b5;cursor:pointer;overflow:hidden}
+.mbtns{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:14px}
+.mbtn{border:1px solid #ececec;background:#fafafa;border-radius:10px;padding:9px 0;font-size:12px;color:#666;text-align:center;cursor:pointer}
+.mbtn.active{background:#2f7d5d;color:#fff;border-color:#2f7d5d;font-weight:600}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.cal .w{font-size:10px;color:#bbb;text-align:center;padding-bottom:2px}
+.cell{aspect-ratio:1;min-width:0;border-radius:8px;background:#f5f4ef;display:flex;align-items:center;justify-content:center;font-size:13px;color:#999;cursor:pointer;overflow:hidden}
 @media (max-width:360px){
   body{padding-left:10px;padding-right:10px}
   .card{padding:12px;border-radius:16px}
-  .months{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .cell{font-size:8px}
+  .cell{font-size:12px;border-radius:6px}
+  .mbtn{padding:8px 0;font-size:11px}
   .today .big{font-size:20px}
   .stat .n{font-size:21px}
 }
@@ -92,7 +92,8 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 
 <div class="card">
   <h2><span>历史记录</span><select id="yearSel"></select></h2>
-  <div class="months" id="months"></div>
+  <div class="mbtns" id="mbtns"></div>
+  <div class="cal" id="cal"></div>
 </div>
 
 <div class="card">
@@ -209,59 +210,68 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
     document.getElementById('s3').textContent=rate+'%';
   }
 
-  function renderMonths(year){
-    var wrap=document.getElementById('months');
-    wrap.innerHTML='';
+  var curYear, curMonth;
+
+  function renderCal(){
+    var g=document.getElementById('cal');
+    g.innerHTML='';
+    WEEK.forEach(function(w){
+      var s=document.createElement('div'); s.className='w'; s.textContent=w; g.appendChild(s);
+    });
     var t=new Date(); t.setHours(0,0,0,0);
     var tk=todayKey();
-    for(var m=0;m<12;m++){
-      var box=document.createElement('div'); box.className='month';
-      var h=document.createElement('div'); h.className='mh'; h.textContent=(m+1)+'月';
-      box.appendChild(h);
-      var g=document.createElement('div'); g.className='grid';
-      WEEK.forEach(function(w){
-        var s=document.createElement('div'); s.className='w'; s.textContent=w; g.appendChild(s);
-      });
-      var first=new Date(year,m,1);
-      var startDow=first.getDay();
-      for(var i=0;i<startDow;i++){
-        var e=document.createElement('div'); e.className='cell empty'; g.appendChild(e);
-      }
-      var dim=new Date(year,m+1,0).getDate();
-      for(var d=1;d<=dim;d++){
-        var dt=new Date(year,m,d);
-        var k=key(dt);
-        var c=document.createElement('div'); c.className='cell'; c.textContent=d;
-        if(dt>t){ c.className='cell future'; }
-        else if(data[k]){ c.className='cell ok'; }
-        if(k===tk) c.classList.add('today');
-        (function(kk,el){
-          if(el.classList.contains('future')||el.classList.contains('empty'))return;
-          el.onclick=function(){
-            if(kk===todayKey())return; // 今天用主按钮
-            if(data[kk]){
-              if(confirm('取消 '+kk+' 的打卡记录？')){ delete data[kk]; save(); renderAll(); }
-            }else{
-              if(confirm('补记 '+kk+' 已打卡？')){ data[kk]=1; save(); renderAll(); }
-            }
-          };
-        })(k,c);
-        g.appendChild(c);
-      }
-      box.appendChild(g);
-      wrap.appendChild(box);
+    var first=new Date(curYear,curMonth,1);
+    var startDow=first.getDay();
+    for(var i=0;i<startDow;i++){
+      var e=document.createElement('div'); e.className='cell empty'; g.appendChild(e);
     }
+    var dim=new Date(curYear,curMonth+1,0).getDate();
+    for(var d=1;d<=dim;d++){
+      var dt=new Date(curYear,curMonth,d);
+      var k=key(dt);
+      var c=document.createElement('div'); c.className='cell'; c.textContent=d;
+      if(dt>t){ c.className='cell future'; }
+      else if(data[k]){ c.className='cell ok'; }
+      if(k===tk) c.classList.add('today');
+      (function(kk,el){
+        if(el.classList.contains('future')||el.classList.contains('empty'))return;
+        el.onclick=function(){
+          if(kk===todayKey())return; // 今天用主按钮
+          if(data[kk]){
+            if(confirm('取消 '+kk+' 的打卡记录？')){ delete data[kk]; save(); renderAll(); }
+          }else{
+            if(confirm('补记 '+kk+' 已打卡？')){ data[kk]=1; save(); renderAll(); }
+          }
+        };
+      })(k,c);
+      g.appendChild(c);
+    }
+    var btns=document.querySelectorAll('.mbtn');
+    for(var i=0;i<btns.length;i++){
+      btns[i].classList.toggle('active', +btns[i].getAttribute('data-m')===curMonth);
+    }
+  }
+
+  var mb=document.getElementById('mbtns');
+  for(var m=0;m<12;m++){
+    var b=document.createElement('div');
+    b.className='mbtn'; b.textContent=(m+1)+'月'; b.setAttribute('data-m',m);
+    b.onclick=function(){ curMonth=+this.getAttribute('data-m'); renderCal(); };
+    mb.appendChild(b);
   }
 
   var sel=document.getElementById('yearSel');
   for(var y=START_YEAR;y<START_YEAR+YEARS;y++){
     var o=document.createElement('option'); o.value=y; o.textContent=y+'年'; sel.appendChild(o);
   }
-  var thisYear=new Date().getFullYear();
-  sel.value=(thisYear>=START_YEAR&&thisYear<START_YEAR+YEARS)?thisYear:START_YEAR;
-  sel.onchange=function(){ renderMonths(+sel.value) };
+  var now=new Date();
+  var thisYear=now.getFullYear();
+  curYear=(thisYear>=START_YEAR&&thisYear<START_YEAR+YEARS)?thisYear:START_YEAR;
+  curMonth=now.getMonth();
+  sel.value=curYear;
+  sel.onchange=function(){ curYear=+sel.value; renderCal(); };
 
-  function renderAll(){ renderToday(); calcStats(); renderMonths(+sel.value||thisYear) }
+  function renderAll(){ renderToday(); calcStats(); renderCal() }
 
   document.getElementById('exp').onclick=function(){
     var blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});
