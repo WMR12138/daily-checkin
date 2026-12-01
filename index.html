@@ -228,11 +228,12 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
     while(data[key(cur)]){ streak++; cur.setDate(cur.getDate()-1) }
 
     var y=t.getFullYear(), m=t.getMonth();
-    var done=0, days=t.getDate();
-    for(var i=1;i<=days;i++){
+    var dim=new Date(y,m+1,0).getDate();
+    var done=0;
+    for(var i=1;i<=dim;i++){
       if(data[y+'-'+pad(m+1)+'-'+pad(i)]) done++;
     }
-    var rate=days?Math.round(done/days*100):0;
+    var rate=Math.round(done/dim*100);
     document.getElementById('s1').textContent=streak;
     document.getElementById('s2').textContent=total;
     document.getElementById('s3').textContent=rate+'%';
