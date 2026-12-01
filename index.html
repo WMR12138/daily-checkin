@@ -49,7 +49,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 .entry .arrow{color:#bbb;font-weight:400;font-size:16px}
 .entry:active{background:#fafafa}
 .foot{text-align:center;font-size:10px;color:#c0c0c0;margin-top:18px}
-.lock{position:fixed;inset:0;background:#f5f4ef;z-index:99;display:flex;align-items:flex-start;justify-content:center;padding:24vh 24px 24px;overflow-y:auto;height:100dvh}
+.lock{position:fixed;inset:0;background:#f5f4ef;z-index:99;display:flex;align-items:flex-start;justify-content:center;padding:calc(56px + env(safe-area-inset-top)) 24px 24px;overflow-y:auto;height:100vh;height:100dvh;-webkit-overflow-scrolling:touch}
 .lock.hide{display:none}
 .lock .box{width:100%;max-width:320px;text-align:center}
 .lock .icon{font-size:34px;margin-bottom:14px}
@@ -147,7 +147,8 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
     }
     btn.onclick=tryUnlock;
     pwd.onkeydown=function(e){ if(e.key==='Enter') tryUnlock() };
-    setTimeout(function(){ try{pwd.focus()}catch(e){} },300);
+    var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    if(!isIOS){ setTimeout(function(){ try{pwd.focus()}catch(e){} },300); }
   })();
   document.getElementById('lockBtn').onclick=function(){
     if(confirm('锁定后需要重新输入密码')){
@@ -321,6 +322,9 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   };
 
   renderAll();
+  window.scrollTo(0,0);
+  window.addEventListener('load',function(){ window.scrollTo(0,0) });
+  window.addEventListener('pageshow',function(){ window.scrollTo(0,0) });
 })();
 </script>
 </body>

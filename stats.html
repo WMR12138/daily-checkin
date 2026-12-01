@@ -28,7 +28,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 .rows .p.na{color:#ddd;font-weight:400}
 .rows .cnt{width:52px;text-align:right;font-size:10px;color:#bbb;flex:none}
 .legend{font-size:10px;color:#aaa;line-height:1.8;margin-top:8px}
-.lock{position:fixed;inset:0;background:#f5f4ef;z-index:99;display:flex;align-items:flex-start;justify-content:center;padding:24vh 24px 24px;overflow-y:auto;height:100dvh}
+.lock{position:fixed;inset:0;background:#f5f4ef;z-index:99;display:flex;align-items:flex-start;justify-content:center;padding:calc(56px + env(safe-area-inset-top)) 24px 24px;overflow-y:auto;height:100vh;height:100dvh;-webkit-overflow-scrolling:touch}
 .lock.hide{display:none}
 .lock .box{width:100%;max-width:320px;text-align:center}
 .lock .icon{font-size:34px;margin-bottom:14px}
@@ -184,6 +184,9 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 
   sel.onchange=function(){ curYear=+sel.value; render(curYear) };
   render(curYear);
+  window.scrollTo(0,0);
+  window.addEventListener('load',function(){ window.scrollTo(0,0) });
+  window.addEventListener('pageshow',function(){ window.scrollTo(0,0) });
 })();
 </script>
 </body>
