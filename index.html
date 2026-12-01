@@ -206,14 +206,14 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
     var d=new Date();
     document.getElementById('todayDate').textContent=
       d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 星期'+WEEK[d.getDay()];
-    if(data[t]){
+    if(data[t]>0){
       todayText.textContent='今天已完成';
       btn.textContent='已打卡 ✓';
       btn.className='btn done';
       todaySub.innerHTML='今日记录已保存 · <span id="undo" style="text-decoration:underline;cursor:pointer">撤销</span>';
       var u=document.getElementById('undo');
       if(u)u.onclick=function(){
-        if(confirm('确定撤销今天的打卡？')){ delete data[t]; save(); renderAll(); }
+        if(confirm('确定撤销今天的打卡？')){ data[t]=-Date.now(); save(); renderAll(); }
       };
     }else{
       todayText.textContent='今天吃药了吗？';
@@ -225,26 +225,26 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
 
   btn.onclick=function(){
     var t=todayKey();
-    if(data[t])return;
-    data[t]=1; save(); renderAll();
+    if(data[t]>0)return;
+    data[t]=Date.now(); save(); renderAll();
     if(navigator.vibrate)navigator.vibrate(30);
   };
 
   function daysBetween(a,b){ return Math.round((b-a)/86400000) }
 
   function calcStats(){
-    var total=Object.keys(data).length;
+    var total=0; for(var _k in data){ if(data[_k]>0) total++; }
     var t=new Date(); t.setHours(0,0,0,0);
     var streak=0, cur=new Date(t);
     // 若今天未打卡，从昨天开始算连续
-    if(!data[key(cur)]) cur.setDate(cur.getDate()-1);
-    while(data[key(cur)]){ streak++; cur.setDate(cur.getDate()-1) }
+    if(!(data[key(cur)]>0)) cur.setDate(cur.getDate()-1);
+    while(data[key(cur)]>0){ streak++; cur.setDate(cur.getDate()-1) }
 
     var y=t.getFullYear(), m=t.getMonth();
     var dim=new Date(y,m+1,0).getDate();
     var done=0;
     for(var i=1;i<=dim;i++){
-      if(data[y+'-'+pad(m+1)+'-'+pad(i)]) done++;
+      if(data[y+'-'+pad(m+1)+'-'+pad(i)]>0) done++;
     }
     var rate=Math.round(done/dim*100);
     document.getElementById('s1').textContent=streak;
@@ -273,16 +273,16 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
       var k=key(dt);
       var c=document.createElement('div'); c.className='cell'; c.textContent=d;
       if(dt>t){ c.className='cell future'; }
-      else if(data[k]){ c.className='cell ok'; }
+      else if(data[k]>0){ c.className='cell ok'; }
       if(k===tk) c.classList.add('today');
       (function(kk,el){
         if(el.classList.contains('future')||el.classList.contains('empty'))return;
         el.onclick=function(){
           if(kk===todayKey())return; // 今天用主按钮
-          if(data[kk]){
-            if(confirm('取消 '+kk+' 的打卡记录？')){ delete data[kk]; save(); renderAll(); }
+          if(data[kk]>0){
+            if(confirm('取消 '+kk+' 的打卡记录？')){ data[kk]=-Date.now(); save(); renderAll(); }
           }else{
-            if(confirm('补记 '+kk+' 已打卡？')){ data[kk]=1; save(); renderAll(); }
+            if(confirm('补记 '+kk+' 已打卡？')){ data[kk]=Date.now(); save(); renderAll(); }
           }
         };
       })(k,c);
@@ -320,6 +320,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
   var SYNC_PATH='checkin.json';
   var TOKEN_KEY='gh_sync_token';
   function syncToken(){ try{ return localStorage.getItem(TOKEN_KEY)||'' }catch(e){ return '' } }
+  function countDays(){ var n=0; for(var k in data){ if(data[k]>0) n++; } return n; }
   function b64enc(s){ return btoa(unescape(encodeURIComponent(s))) }
   function b64dec(s){ return decodeURIComponent(escape(atob(s))) }
   function setSyncStatus(t){ var el=document.getElementById('syncStatus'); if(el) el.textContent=t }
@@ -335,9 +336,9 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
         var obj={};
         try{ obj=JSON.parse(b64dec(d.content.replace(/\n/g,''))) }catch(e){}
         var added=0;
-        for(var k in obj){ if(obj[k]&&!data[k]){ data[k]=1; added++ } }
+        for(var k in obj){ if(Math.abs(obj[k]||0)>Math.abs(data[k]||0)){ data[k]=obj[k]; added++ } }
         if(added){ save(true); renderAll(); }
-        setSyncStatus('已连接云端 · 共同步 '+Object.keys(data).length+' 天');
+        setSyncStatus('已连接云端 · 共同步 '+countDays()+' 天');
         if(cb)cb(true);
       })
       .catch(function(){ setSyncStatus('云端读取失败，请检查 Token'); if(cb)cb(false); });
@@ -355,7 +356,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
           try{
             var remote=JSON.parse(b64dec(d.content.replace(/\n/g,'')));
             var changed=false;
-            for(var k in remote){ if(remote[k]&&!data[k]){ data[k]=1; changed=true; } }
+            for(var k in remote){ if(Math.abs(remote[k]||0)>Math.abs(data[k]||0)){ data[k]=remote[k]; changed=true; } }
             if(changed){ save(true); renderAll(); }
           }catch(e){}
         }
@@ -364,7 +365,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
         return fetch(apiUrl(),{method:'PUT',headers:hdr,body:JSON.stringify(body)});
       })
       .then(function(r){
-        if(r&&r.ok){ setSyncStatus('已同步 · 共 '+Object.keys(data).length+' 天'); }
+        if(r&&r.ok){ setSyncStatus('已同步 · 共 '+countDays()+' 天'); }
         else { setSyncStatus('同步失败（可能多人同时操作，稍后重试）'); }
       })
       .catch(function(){ setSyncStatus('同步失败，请检查网络'); });
@@ -402,7 +403,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
         var obj=JSON.parse(r.result);
         if(typeof obj!=='object'||obj===null)throw 0;
         var n=0;
-        for(var k in obj){ if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&obj[k]){ data[k]=1; n++ } }
+        for(var k in obj){ if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&obj[k]){ data[k]=Date.now(); n++ } }
         save(); renderAll();
         alert('已导入 '+n+' 条记录');
       }catch(e){ alert('文件格式不正确') }

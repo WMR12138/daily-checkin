@@ -160,7 +160,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
         for(var d=1;d<=mEnd.getDate();d++){
           var dd=new Date(year,m,d);
           if(dd<from||dd>to) continue;
-          if(data[keyOf(year,m,d)]) done++;
+          if(data[keyOf(year,m,d)]>0) done++;
         }
         yearDone+=done; yearDue+=due;
       }
@@ -202,7 +202,7 @@ select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13
         var obj={};
         try{ obj=JSON.parse(decodeURIComponent(escape(atob(d.content.replace(/\n/g,''))))) }catch(e){ return; }
         var added=0;
-        for(var k in obj){ if(obj[k]&&!data[k]){ data[k]=1; added++; } }
+        for(var k in obj){ if(Math.abs(obj[k]||0)>Math.abs(data[k]||0)){ data[k]=obj[k]; added++; } }
         if(added){ try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}; render(curYear); }
       }).catch(function(){});
   })();
