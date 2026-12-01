@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>月度完成率 · 吃药每日打卡</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f4ef;color:#232323;padding:calc(12px + env(safe-area-inset-top)) 12px calc(32px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;min-height:100dvh;overflow-x:hidden;-webkit-text-size-adjust:100%}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding:0 4px}
+.topbar .t{font-size:15px;font-weight:600;color:#1f5c43}
+.topbar a{font-size:12px;color:#888;text-decoration:none}
+.card{background:#fff;border-radius:18px;padding:16px;box-shadow:0 2px 12px rgba(0,0,0,.05);margin-bottom:14px}
+h2{font-size:13px;color:#666;font-weight:600;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between}
+select{border:1px solid #e5e5e5;border-radius:10px;padding:6px 10px;font-size:13px;font-family:inherit;background:#fafafa;color:#333}
+.hero{background:linear-gradient(135deg,#2f7d5d,#1f5c43);color:#fff;border-radius:18px;padding:22px 18px;margin-bottom:14px;text-align:center;box-shadow:0 4px 16px rgba(31,92,67,.2)}
+.hero .lab{font-size:12px;opacity:.85}
+.hero .val{font-size:40px;font-weight:700;line-height:1.2;margin:6px 0 4px}
+.hero .sub{font-size:11px;opacity:.8}
+.rows .row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #f4f4f4}
+.rows .row:last-child{border-bottom:0}
+.rows .m{width:44px;font-size:13px;color:#333;font-weight:600;flex:none}
+.bar{flex:1;height:8px;background:#f0efe9;border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:#2f7d5d;border-radius:4px;transition:width .3s}
+.bar i.full{background:#e0a800}
+.rows .p{width:46px;text-align:right;font-size:13px;font-weight:600;color:#2f7d5d;flex:none}
+.rows .p.zero{color:#c9c9c9;font-weight:400}
+.rows .p.na{color:#ddd;font-weight:400}
+.rows .cnt{width:52px;text-align:right;font-size:10px;color:#bbb;flex:none}
+.legend{font-size:10px;color:#aaa;line-height:1.8;margin-top:8px}
+.lock{position:fixed;inset:0;background:#f5f4ef;z-index:99;display:flex;align-items:flex-start;justify-content:center;padding:24vh 24px 24px;overflow-y:auto;height:100dvh}
+.lock.hide{display:none}
+.lock .box{width:100%;max-width:320px;text-align:center}
+.lock .icon{font-size:34px;margin-bottom:14px}
+.lock h3{font-size:17px;font-weight:600;margin-bottom:6px}
+.lock p{font-size:11px;color:#999;margin-bottom:20px}
+.lock input{width:100%;border:1px solid #e2e2e2;border-radius:14px;padding:15px;font-size:18px;text-align:center;letter-spacing:6px;font-family:inherit;background:#fff;outline:none;-webkit-appearance:none;appearance:none}
+.lock button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:15px;font-size:16px;font-weight:600;font-family:inherit;background:#2f7d5d;color:#fff;cursor:pointer}
+.lock .err{font-size:11px;color:#d9534f;height:16px;margin-top:10px}
+.foot{text-align:center;font-size:10px;color:#c0c0c0;margin-top:18px}
+</style>
+</head>
+<body>
+
+<div class="lock" id="lock">
+  <div class="box">
+    <div class="icon">🔒</div>
+    <h3>月度完成率</h3>
+    <p>请输入密码后查看</p>
+    <input type="password" id="pwd" inputmode="numeric" autocomplete="off" placeholder="••••">
+    <button id="pwdBtn">进入</button>
+    <div class="err" id="pwdErr"></div>
+  </div>
+</div>
+
+<div class="topbar"><span class="t">月度完成率</span><a href="./index.html">‹ 返回打卡</a></div>
+
+<div class="hero">
+  <div class="lab" id="heroLab">全年完成率</div>
+  <div class="val" id="heroVal">0%</div>
+  <div class="sub" id="heroSub">—</div>
+</div>
+
+<div class="card">
+  <h2><span>每月完成情况</span><select id="yearSel"></select></h2>
+  <div class="rows" id="rows"></div>
+  <div class="legend">完成率 = 已打卡天数 ÷ 当月应打卡天数<br>漏打卡会拉低完成率；100% 的月份标为金色</div>
+</div>
+
+<div class="foot">吃药每日打卡 · 仅供个人记录</div>
+
+<script>
+(function(){
+  var PWD_HASH='bd80973c62b13111e44d12fae1340d6150b2a8066cd3bc6b6c1353f64d354709';
+  var LOCK_KEY='checkin_unlocked_v1';
+  var KEY='daily_checkin_v1';
+  var START_YEAR=2026, YEARS=10;
+
+  function sha256(s){
+    return crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf),function(b){return ('0'+b.toString(16)).slice(-2)}).join('');
+    });
+  }
+  (function initLock(){
+    var lock=document.getElementById('lock');
+    var pwd=document.getElementById('pwd');
+    var btn=document.getElementById('pwdBtn');
+    var err=document.getElementById('pwdErr');
+    function unlock(){ lock.classList.add('hide') }
+    if(localStorage.getItem(LOCK_KEY)==='1'){ unlock(); return }
+    function tryUnlock(){
+      var v=pwd.value.trim();
+      if(!v){ err.textContent='请输入密码'; return }
+      sha256(v).then(function(h){
+        if(h===PWD_HASH){ try{localStorage.setItem(LOCK_KEY,'1')}catch(e){}; unlock(); }
+        else { err.textContent='密码不正确'; pwd.value=''; }
+      }).catch(function(){ err.textContent='当前环境不支持验证，请用 https 访问' });
+    }
+    btn.onclick=tryUnlock;
+    pwd.onkeydown=function(e){ if(e.key==='Enter') tryUnlock() };
+  })();
+
+  function pad(n){return n<10?'0'+n:''+n}
+  function keyOf(y,m,d){return y+'-'+pad(m+1)+'-'+pad(d)}
+
+  var data={};
+  try{ data=JSON.parse(localStorage.getItem(KEY)||'{}')||{} }catch(e){ data={} }
+
+  var now=new Date(); now.setHours(0,0,0,0);
+  var thisYear=now.getFullYear();
+  var sel=document.getElementById('yearSel');
+  for(var y=START_YEAR;y<START_YEAR+YEARS;y++){
+    var o=document.createElement('option'); o.value=y; o.textContent=y+'年'; sel.appendChild(o);
+  }
+  var curYear=(thisYear>=START_YEAR&&thisYear<START_YEAR+YEARS)?thisYear:START_YEAR;
+  sel.value=curYear;
+
+  function render(year){
+    var rows=document.getElementById('rows');
+    rows.innerHTML='';
+    var yearDone=0, yearDue=0;
+    var firstKey=Object.keys(data).sort()[0];
+    var firstDate=null;
+    if(firstKey){ var fp=firstKey.split('-'); firstDate=new Date(+fp[0],+fp[1]-1,+fp[2]); }
+    for(var m=0;m<12;m++){
+      var mStart=new Date(year,m,1), mEnd=new Date(year,m+1,0);
+      var state='past', from=null, to=null;
+      if(mStart>now){ state='future'; }
+      else {
+        from=(firstDate&&firstDate>mStart)?firstDate:mStart;
+        to=(year===now.getFullYear()&&m===now.getMonth())?now:mEnd;
+        if(to<from){ state='future'; from=null; to=null; }
+        else if(year===now.getFullYear()&&m===now.getMonth()){ state='cur'; }
+      }
+      var due=0, done=0;
+      if(from&&to){
+        due=Math.round((to-from)/86400000)+1;
+        for(var d=1;d<=mEnd.getDate();d++){
+          var dd=new Date(year,m,d);
+          if(dd<from||dd>to) continue;
+          if(data[keyOf(year,m,d)]) done++;
+        }
+        yearDone+=done; yearDue+=due;
+      }
+
+      var pct=due?Math.round(done/due*100):0;
+      if(pct>100)pct=100;
+
+      var row=document.createElement('div'); row.className='row';
+      var mEl=document.createElement('div'); mEl.className='m'; mEl.textContent=(m+1)+'月';
+      var bar=document.createElement('div'); bar.className='bar';
+      var fill=document.createElement('i');
+      fill.style.width=(state==='future'?0:pct)+'%';
+      if(pct>=100)fill.className='full';
+      bar.appendChild(fill);
+      var p=document.createElement('div');
+      p.className='p'+(state==='future'?' na':(pct===0?' zero':''));
+      p.textContent=state==='future'?'—':pct+'%';
+      var cnt=document.createElement('div'); cnt.className='cnt';
+      cnt.textContent=state==='future'?'':(done+'/'+due);
+      row.appendChild(mEl); row.appendChild(bar); row.appendChild(p); row.appendChild(cnt);
+      rows.appendChild(row);
+    }
+    var ypct=yearDue?Math.round(yearDone/yearDue*100):0;
+    document.getElementById('heroVal').textContent=yearDue?ypct+'%':'—';
+    document.getElementById('heroSub').textContent=yearDue?(yearDone+' / '+yearDue+' 天（漏打卡 '+Math.max(0,yearDue-yearDone)+' 天）'):'暂无记录';
+    document.getElementById('heroLab').textContent=year+' 年完成率';
+  }
+
+  sel.onchange=function(){ curYear=+sel.value; render(curYear) };
+  render(curYear);
+})();
+</script>
+</body>
+</html>
